@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>OmniFeed</title>
+<style>
+:root{--bg:#fff;--fg:#111;--mut:#667;--card:#f1f2f4;--ln:#0002;--ac:#e11d48}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0f1115;--fg:#f2f3f5;--mut:#9aa;--card:#1b1e25;--ln:#fff2}}
+:root[data-theme="dark"]{--bg:#0f1115;--fg:#f2f3f5;--mut:#9aa;--card:#1b1e25;--ln:#fff2}
+*{box-sizing:border-box}body{margin:0;font:15px system-ui,sans-serif;background:var(--bg);color:var(--fg);padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
+button,input,select{font:inherit;color:inherit}button{cursor:pointer;background:var(--card);border:1px solid var(--ln);border-radius:999px;padding:8px 14px;min-height:40px}
+button.on,button.pri{background:var(--ac);color:#fff;border-color:transparent}
+input,select{background:var(--card);border:1px solid var(--ln);border-radius:10px;padding:9px 12px;min-height:40px;width:100%}
+header{position:sticky;top:env(safe-area-inset-top,0);z-index:5;background:var(--bg);border-bottom:1px solid var(--ln);padding:8px 12px;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.brand{font-weight:800;color:var(--ac);font-size:18px}.srch{flex:1 1 160px}
+nav,.chips{display:flex;gap:6px;overflow-x:auto}nav{padding:8px 12px;border-bottom:1px solid var(--ln)}nav button,.chips button{white-space:nowrap}.chips{margin-bottom:12px}.chips button{padding:4px 12px;min-height:32px}
+main{padding:12px;max-width:1200px;margin:auto}.grid{display:grid;gap:14px;grid-template-columns:repeat(auto-fill,minmax(250px,1fr))}
+.th,.st{position:relative;aspect-ratio:16/9;border-radius:12px;overflow:hidden;display:grid;place-items:center;cursor:pointer;color:#fff;background:linear-gradient(135deg,#5b1d2d,#1d2540)}
+.th img,.st img,.st iframe{position:absolute;inset:0;width:100%;height:100%;border:0;object-fit:cover}
+.pb{position:relative;width:52px;height:52px;border-radius:50%;background:#0008;display:grid;place-items:center;font-size:22px}
+.meta{padding:8px 2px}.meta small,.watch small{display:block;color:var(--mut)}.acts{display:flex;gap:6px;margin:6px 0;flex-wrap:wrap}.acts button{padding:2px 10px;min-height:32px}
+.lnk{color:var(--ac)}.watch{max-width:900px;margin:auto}.watch .st{cursor:default;margin-top:10px}
+.cmt{display:flex;gap:8px;align-items:center;border-bottom:1px solid var(--ln);padding:6px 0}.cmt span{flex:1;overflow-wrap:anywhere}
+.ctr{display:grid;place-items:center;padding:30px;color:var(--mut);text-align:center;gap:10px}
+dialog{border:1px solid var(--ln);border-radius:16px;background:var(--bg);color:var(--fg);width:min(94vw,520px);max-height:88dvh}dialog::backdrop{background:#0008}
+dialog label{display:block;margin-top:12px;font-weight:600}.row{display:flex;gap:8px;margin:8px 0;flex-wrap:wrap}.row>*{flex:1}.err{min-height:1.3em;color:var(--mut)}
+.item{display:flex;gap:8px;align-items:center;border-bottom:1px solid var(--ln);padding:6px 0}.item span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:#111;color:#fff;padding:8px 16px;border-radius:999px;display:none;z-index:9}
+</style></head><body>
+<header><span class="brand">OmniFeed</span><input class="srch" id="q" type="search" placeholder="Search your feed" aria-label="Search">
+<button class="pri" data-a="plus" aria-label="Add videos">＋ Add</button><button data-a="settings" aria-label="Settings">⚙</button></header>
+<nav id="tabs"></nav><main id="main"></main>
+<dialog id="dlg"><div id="dc"></div><div class="row"><button data-a="close">Close</button></div></dialog><input type="file" id="fi" accept="application/json" hidden><div id="toast"></div>
+<script>
+const $=s=>document.querySelector(s),esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let S={tab:'home',q:'',theme:'auto',ctl:false,key:'',lim:100,videos:[],liked:[],later:[],cm:{},src:[],ch:''};
+try{Object.assign(S,JSON.parse(localStorage.getItem('omnifeed')||'{}'))}catch(e){}
+function toast(m){const t=$('#toast');t.textContent=m;t.style.display='block';clearTimeout(toast.t);toast.t=setTimeout(()=>t.style.display='none',2400)}
+const persist=()=>{try{localStorage.setItem('omnifeed',JSON.stringify(S))}catch(e){toast('Browser storage is full. Export videos.json to keep your list.')}};
+let shared=[],V=[],M={},P=12,W=null,io=null,navd=false;
+const ID=/^[\w-]{11}$/,str=(x,n)=>String(x==null?'':x).slice(0,n),thumb=id=>`https://i.ytimg.com/vi/${id}/mqdefault.jpg`;
+const clean=v=>v&&ID.test(v.id)?{id:v.id,title:str(v.title,200)||'Untitled',creator:str(v.creator,100),desc:str(v.desc,400),date:/^\d{4}-\d\d-\d\d$/.test(v.date)?v.date:''}:null;
+function rebuild(){M={};[...S.videos,...shared].forEach(v=>M[v.id]||(M[v.id]=v));V=Object.values(M).sort((a,b)=>(b.date||'9999').localeCompare(a.date||'9999'))}
+function pid(raw){let u;try{u=new URL(raw.trim())}catch{return null}const h=u.hostname.replace(/^(www|m|music)\./,''),p=u.pathname;let m;
+ if(!['youtube.com','youtu.be'].includes(h))return null;const id=h==='youtu.be'?p.slice(1,12):(m=p.match(/^\/(shorts|embed|live)\/([\w-]{11})/))?m[2]:u.searchParams.get('v');return ID.test(id||'')?id:null}
+function parseSrc(raw){raw=raw.trim();if(/^@[^/\s]+$/.test(raw))return{type:'channel',h:raw};let u;try{u=new URL(raw)}catch{return null}
+ if(u.hostname.replace(/^(www|m)\./,'')!=='youtube.com')return null;const p=u.pathname,l=u.searchParams.get('list');let m;
+ if(l&&(p==='/playlist'||!u.searchParams.get('v')))return{type:'playlist',id:l};
+ if(m=p.match(/^\/channel\/(UC[\w-]{22})/))return{type:'channel',id:m[1]};
+ if(m=p.match(/^\/(@[^/]+)/))return{type:'channel',h:decodeURIComponent(m[1])};
+ if(m=p.match(/^\/user\/([^/]+)/))return{type:'channel',u:m[1]};return null}
+async function api(ep,p){let r;try{r=await fetch('https://www.googleapis.com/youtube/v3/'+ep+'?'+new URLSearchParams({...p,key:S.key}))}catch(e){throw new Error('Could not reach YouTube. Check your connection.')}
+ const j=await r.json();if(!r.ok){const e=j.error&&j.error.errors&&j.error.errors[0],m=e&&e.reason;throw new Error(m==='quotaExceeded'?'Daily YouTube quota used up. Try again tomorrow (resets at midnight Pacific time).':m==='keyInvalid'?'Your API key is not valid.':(j.error&&j.error.message)||'YouTube request failed.')}return j}
+async function pull(pl,limit,stopKnown){let tok='',n=0;const known=new Set(S.videos.map(v=>v.id));
+ while(n<limit){const j=await api('playlistItems',{part:'snippet',playlistId:pl,maxResults:50,...(tok?{pageToken:tok}:{})});
+  for(const x of j.items||[]){const s=x.snippet||{},id=s.resourceId&&s.resourceId.videoId;if(!ID.test(id||'')||!s.thumbnails)continue;
+   if(known.has(id)){if(stopKnown){persist();return n}continue}
+   known.add(id);S.videos.push(clean({id,title:s.title,creator:s.videoOwnerChannelTitle||s.channelTitle,desc:s.description,date:(s.publishedAt||'').slice(0,10)}));if(++n>=limit)break}
+  tok=j.nextPageToken;if(!tok)break}
+ persist();return n}
+async function importSrc(raw){const s=parseSrc(raw);if(!s)throw new Error('Paste a channel (@handle or /channel/UC…) or a playlist link.');
+ if(!S.key)throw new Error('Add your YouTube API key in Settings first.');
+ let pl=s.id,title='';
+ if(s.type==='channel'){const p={part:'contentDetails,snippet'};if(s.h)p.forHandle=s.h;else if(s.u)p.forUsername=s.u;else p.id=s.id;
+  const c=((await api('channels',p)).items||[])[0];if(!c)throw new Error('Channel not found.');pl=c.contentDetails.relatedPlaylists.uploads;title=c.snippet.title}
+ else{const c=((await api('playlists',{part:'snippet',id:pl})).items||[])[0];if(!c)throw new Error('Playlist not found (or it is private).');title=c.snippet.title}
+ const n=await pull(pl,S.lim);if(!S.src.some(x=>x.pl===pl))S.src.push({pl,title:str(title,100)});persist();return{n,title}}
+const frame=(id,auto)=>`<iframe src="https://www.youtube-nocookie.com/embed/${id}?rel=0${auto?'&autoplay=1':''}" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen loading="lazy" referrerpolicy="strict-origin-when-cross-origin" title="YouTube video"></iframe>`;
+const acts=v=>`<div class="acts"><button data-a="like" data-id="${v.id}" class="${S.liked.includes(v.id)?'on':''}" aria-label="Like">♥ Like</button><button data-a="later" data-id="${v.id}" class="${S.later.includes(v.id)?'on':''}" aria-label="Watch later">⏱</button><button data-a="open" data-id="${v.id}" aria-label="Comments">💬 ${(S.cm[v.id]||[]).length}</button><button data-a="share" data-id="${v.id}" aria-label="Share">↗ Share</button></div>`;
+const card=v=>`<article><div class="th" data-a="open" data-id="${v.id}" role="button" tabindex="0" aria-label="Watch ${esc(v.title)}"><img src="${thumb(v.id)}" alt="" loading="lazy"><span class="pb">▶</span></div><div class="meta"><b>${esc(v.title)}</b><small>${esc(v.creator)}${v.date?' · '+v.date:''}</small>${acts(v)}</div></article>`;
+function watch(m,v){const rel=V.filter(x=>x.id!==v.id).slice(0,6),cm=S.cm[v.id]||[];
+ m.innerHTML=`<div class="watch"><button data-a="back">← Back</button><div class="st" ${S.ctl?`data-a="play" data-id="${v.id}"`:''}>${S.ctl?`<img src="${thumb(v.id)}" alt=""><span class="pb">▶</span>`:frame(v.id)}</div><h2>${esc(v.title)}</h2><small>${esc(v.creator)} ${v.date}</small>${acts(v)}<p>${esc(v.desc||'No description.')}</p><p>Not playing? <a class="lnk" href="https://www.youtube.com/watch?v=${v.id}" target="_blank" rel="noopener noreferrer">Open on YouTube ↗</a></p><h3>Comments (${cm.length})</h3><small>Comments are saved on this device only.</small><div class="row"><input id="ci" maxlength="300" placeholder="Add a comment"><button class="pri" data-a="cm" data-id="${v.id}" style="flex:0 0 auto">Post</button></div>${cm.map((c,i)=>`<div class="cmt"><span>${esc(c.t)} <small>${esc(c.d)}</small></span><button data-a="dc" data-id="${v.id}" data-i="${i}" aria-label="Delete comment">✕</button></div>`).join('')}${rel.length?'<h3>Up next</h3><div class="grid">'+rel.map(card).join('')+'</div>':''}</div>`}
+function render(){document.documentElement.dataset.theme=S.theme==='auto'?'':S.theme;io&&io.disconnect();rebuild();
+ $('#tabs').innerHTML=[['home','Home'],['liked','Liked'],['later','Watch later']].map(([k,l])=>`<button data-a="tab" data-k="${k}" class="${S.tab===k&&!W?'on':''}">${l}</button>`).join('');
+ const m=$('#main');if(W)return watch(m,M[W]||{id:W,title:'YouTube video',creator:'',desc:'',date:''});
+ let a=V;if(S.tab==='liked')a=a.filter(v=>S.liked.includes(v.id));else if(S.tab==='later')a=a.filter(v=>S.later.includes(v.id));
+ if(S.ch)a=a.filter(v=>v.creator===S.ch);const q=S.q.toLowerCase();if(q)a=a.filter(v=>(v.title+' '+v.creator).toLowerCase().includes(q));
+ const cs=[...new Set(V.map(v=>v.creator).filter(Boolean))].slice(0,10);
+ if(!a.length){m.innerHTML=V.length?`<div class="ctr">Nothing here yet.</div>`:`<div class="ctr"><b>Your feed is empty</b><span>Tap ＋ to add a video link or import a channel or playlist.</span><button class="pri" data-a="plus">＋ Add videos</button></div>`;return}
+ m.innerHTML=(cs.length>1&&S.tab==='home'?`<div class="chips"><button data-a="ch" data-k="" class="${S.ch?'':'on'}">All</button>${cs.map(c=>`<button data-a="ch" data-k="${esc(c)}" class="${S.ch===c?'on':''}">${esc(c)}</button>`).join('')}</div>`:'')+`<div class="grid" id="g">${a.slice(0,P).map(card).join('')}</div><div id="sent" class="ctr"></div>`;
+ const s=$('#sent');if(P>=a.length)return s.remove();
+ io=new IntersectionObserver(e=>{if(e[0].isIntersecting){$('#g').insertAdjacentHTML('beforeend',a.slice(P,P+12).map(card).join(''));P+=12;if(P>=a.length){s.remove();io.disconnect()}}},{rootMargin:'600px'});io.observe(s)}
+function route(){const m=location.hash.match(/^#v=([\w-]{11})$/);W=m?m[1]:null;render();scrollTo(0,0)}
+function tog(k,id){const a=S[k],i=a.indexOf(id);i<0?a.push(id):a.splice(i,1);persist();document.querySelectorAll(`[data-a="${k==='liked'?'like':'later'}"][data-id="${id}"]`).forEach(b=>b.classList.toggle('on',i<0))}
+async function share(id){const v=M[id]||{title:'YouTube video'},u=location.href.split('#')[0]+'#v='+id;try{if(navigator.share)await navigator.share({title:v.title,url:u});else{await navigator.clipboard.writeText(u);toast('Link copied')}}catch(e){}}
+function dlg(h){$('#dc').innerHTML=h;const d=$('#dlg');d.open||d.showModal()}
+const stat=t=>{const e=$('#e');if(e)e.textContent=t};
+async function addVid(){const id=pid($('#u').value);if(!id)return stat('Paste a YouTube video link.');if(M[id])return stat('That video is already in your feed.');
+ let v={id,title:'YouTube video',creator:'',desc:'',date:''};stat('Adding…');
+ try{if(S.key){const s=(((await api('videos',{part:'snippet',id})).items||[])[0]||{}).snippet;if(s)v={id,title:s.title,creator:s.channelTitle,desc:s.description,date:(s.publishedAt||'').slice(0,10)}}
+  else{const j=await(await fetch('https://www.youtube.com/oembed?format=json&url='+encodeURIComponent('https://www.youtube.com/watch?v='+id))).json();if(j.title){v.title=j.title;v.creator=j.author_name||''}}}catch(e){}
+ S.videos.unshift(clean(v));persist();$('#dlg').close();toast('Video added');render()}
+async function runImp(){S.lim=+$('#lim').value;stat('Importing… this can take a few seconds.');
+ try{const r=await importSrc($('#s').value);$('#dlg').close();toast(`Imported ${r.n} videos from ${r.title}`);render()}catch(e){stat(e.message);render()}}
+function settings(){dlg(`<h3>Settings</h3><label>YouTube API key</label><input id="k" value="${esc(S.key)}" placeholder="Paste your key (stays in this browser)" autocomplete="off" spellcheck="false"><div class="row"><select id="th"><option value="auto">Theme: system</option><option value="light">Light</option><option value="dark">Dark</option></select></div><label><input type="checkbox" id="ct" style="width:auto;min-height:0" ${S.ctl?'checked':''}> Click-to-load: don’t load YouTube players until I press play</label><label>Imported sources</label>${S.src.map(x=>`<div class="item"><span>${esc(x.title)}</span><button data-a="sync" data-pl="${esc(x.pl)}">Sync</button><button data-a="rmsrc" data-pl="${esc(x.pl)}" aria-label="Remove source">✕</button></div>`).join('')||'<small>None yet.</small>'}<div class="row"><button data-a="export">Export videos.json</button><button data-a="impf">Import videos.json</button></div><div class="err" id="e"></div><p><small>Likes, Watch later and comments are stored only in this browser. Embedded players load from YouTube and may send data (such as your IP address) to Google.</small></p><button data-a="reset">Reset all local data</button>`);$('#th').value=S.theme}
+document.addEventListener('click',async e=>{const b=e.target.closest('[data-a]');if(!b)return;const a=b.dataset.a,id=b.dataset.id;
+ if(a==='tab'){S.tab=b.dataset.k;S.ch='';P=12;persist();if(W){navd?history.back():(history.replaceState(null,'',location.pathname+location.search),W=null)}render()}
+ else if(a==='open'){if(W!==id){navd=true;location.hash='#v='+id}}
+ else if(a==='back'){if(navd)history.back();else{history.replaceState(null,'',location.pathname+location.search);W=null;render()}}
+ else if(a==='like')tog('liked',id);else if(a==='later')tog('later',id);else if(a==='share')share(id);
+ else if(a==='ch'){S.ch=b.dataset.k;P=12;render()}
+ else if(a==='play'){if(!b.querySelector('iframe')){b.insertAdjacentHTML('beforeend',frame(id,true));const p=b.querySelector('.pb');if(p)p.style.display='none'}}
+ else if(a==='cm'){const i=$('#ci'),t=i.value.trim();if(!t)return;(S.cm[id]=S.cm[id]||[]).push({t:t.slice(0,300),d:new Date().toISOString().slice(0,10)});persist();render()}
+ else if(a==='dc'){S.cm[id].splice(+b.dataset.i,1);persist();render()}
+ else if(a==='plus')dlg(`<h3>Add videos</h3><label>One video link</label><div class="row"><input id="u" placeholder="https://youtube.com/watch?v=…" inputmode="url"><button class="pri" data-a="addvid" style="flex:0 0 auto">Add</button></div><label>Import a channel or playlist</label><input id="s" placeholder="@handle, /channel/UC… or playlist link"><div class="row"><select id="lim">${[50,100,200,500].map(n=>`<option ${S.lim===n?'selected':''} value="${n}">Up to ${n} videos</option>`).join('')}</select><button class="pri" data-a="imp">Import</button></div><div class="err" id="e">Importing needs your API key (⚙ Settings).</div>`);
+ else if(a==='addvid')addVid();else if(a==='imp')runImp();
+ else if(a==='settings')settings();else if(a==='close')$('#dlg').close();
+ else if(a==='sync'){stat('Syncing…');try{const n=await pull(b.dataset.pl,500,true);stat(`Added ${n} new videos.`);render()}catch(x){stat(x.message)}}
+ else if(a==='rmsrc'){S.src=S.src.filter(x=>x.pl!==b.dataset.pl);persist();settings()}
+ else if(a==='export'){const f=new Blob([JSON.stringify(V,null,1)],{type:'application/json'}),l=document.createElement('a');l.href=URL.createObjectURL(f);l.download='videos.json';l.click();setTimeout(()=>URL.revokeObjectURL(l.href),5e3)}
+ else if(a==='impf')$('#fi').click();
+ else if(a==='reset'&&confirm('Delete all local OmniFeed data in this browser?')){localStorage.removeItem('omnifeed');location.reload()}});
+$('#fi').addEventListener('change',e=>{const f=e.target.files[0];if(!f)return;const r=new FileReader();r.onload=()=>{try{const a=JSON.parse(r.result);if(!Array.isArray(a))throw 0;let n=0;a.map(clean).filter(Boolean).forEach(v=>{if(!M[v.id]){S.videos.push(v);M[v.id]=v;n++}});persist();render();stat(`Imported ${n} videos.`)}catch(x){stat('That file is not a valid videos.json.')}};r.readAsText(f);e.target.value=''});
+document.addEventListener('change',e=>{const i=e.target.id;if(i==='k'){S.key=e.target.value.trim();persist()}if(i==='th'){S.theme=e.target.value;persist();render()}if(i==='ct'){S.ctl=e.target.checked;persist()}});
+document.addEventListener('error',e=>{if(e.target.tagName==='IMG')e.target.remove()},true);
+$('#q').addEventListener('input',e=>{S.q=e.target.value;P=12;if(W){history.replaceState(null,'',location.pathname+location.search);W=null}render()});
+addEventListener('hashchange',route);
+fetch('data/videos.json').then(r=>r.ok?r.json():[]).then(a=>{shared=Array.isArray(a)?a.map(clean).filter(Boolean):[];render()}).catch(()=>{});
+route();
+</script></body></html>
