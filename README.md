@@ -6,6 +6,7 @@ A free, static website: a YouTube-style scrolling feed. Add a video link or impo
 - `index.html` – the whole app (HTML + CSS + JS)
 - `data/videos.json` – the shared video list everyone sees (starts empty: `[]`)
 - `README.md` – this file
+- `manifest.json`, `sw.js`, `icon-192.png`, `icon-512.png`, `icon-512-maskable.png` – make it installable on your phone like an app
 
 ## Put it online from an Android phone (GitHub Pages, free)
 1. Create a free account at github.com (Chrome → menu → *Desktop site* makes the next steps easier).
@@ -35,3 +36,14 @@ A free, static website: a YouTube-style scrolling feed. Add a video link or impo
 
 ## Test checklist
 1. Open the site: empty-state message appears. 2. ＋ → paste a video link → Add → it appears and plays. 3. ♥, ⏱, 💬 post a comment, ↗ Share. 4. Settings → paste key → ＋ → import a playlist → scroll to load more. 5. Reload: everything is still there. 6. Export, commit, open the site on another phone: videos appear.
+
+## Install on your phone
+Open your site in Chrome on Android. A banner "Install OmniFeed on your phone" appears at the top; tap **Install**. If it doesn't, tap Chrome's ⋮ menu → **Install app** (or **Add to Home screen**), or open ⚙ Settings → **Install app**. It then opens full-screen from your home screen with its own icon. This needs the `https://` GitHub Pages address.
+
+## Updating after changes
+Upload the new files to the repo root (Add file → Upload files; the same names replace the old ones) and Commit. Wait 1–2 minutes, then reload the site (close and reopen the installed app).
+
+## Version 2 changes
+- One tap on a video opens it playing. (If Chrome blocks it, or you open a shared link directly, tap ▶ once.)
+- The player stays pinned at the top while you scroll comments and "Up next"; tap a video in Up next to play it.
+- History tab (stored only on this device) with a Clear button.
