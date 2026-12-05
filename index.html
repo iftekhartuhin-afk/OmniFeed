@@ -79,13 +79,17 @@ function hh(){document.documentElement.style.setProperty('--hh',$('header').offs
 function render(){hh();document.documentElement.dataset.theme=S.theme==='auto'?'':S.theme;io&&io.disconnect();rebuild();
  $('#tabs').innerHTML=[['home','Home'],['liked','Liked'],['later','Watch later'],['hist','History']].map(([k,l])=>`<button data-a="tab" data-k="${k}" class="${S.tab===k&&!W?'on':''}">${l}</button>`).join('');
  const m=$('#main');if(W)return watch(m,M[W]||{id:W,title:'YouTube video',creator:'',desc:'',date:''});
- let a=V;if(S.tab==='liked')a=a.filter(v=>S.liked.includes(v.id));else if(S.tab==='later')a=a.filter(v=>S.later.includes(v.id));else if(S.tab==='hist')a=S.hist.map(h=>M[h.id]||{id:h.id,title:'YouTube video',creator:'',desc:'',date:''});
+ let a=(S.tab==='home'&&!S.ch)?mix():V;if(S.tab==='liked')a=a.filter(v=>S.liked.includes(v.id));else if(S.tab==='later')a=a.filter(v=>S.later.includes(v.id));else if(S.tab==='hist')a=S.hist.map(h=>M[h.id]||{id:h.id,title:'YouTube video',creator:'',desc:'',date:''});
  if(S.ch)a=a.filter(v=>v.creator===S.ch);const q=S.q.toLowerCase();if(q)a=a.filter(v=>(v.title+' '+v.creator).toLowerCase().includes(q));
  const cs=[...new Set(V.map(v=>v.creator).filter(Boolean))].slice(0,10);
  if(!a.length){m.innerHTML=V.length?`<div class="ctr">Nothing here yet.</div>`:`<div class="ctr"><b>Your feed is empty</b><span>Tap ＋ to add a video link or import a channel or playlist.</span><button class="pri" data-a="plus">＋ Add videos</button></div>`;return}
- m.innerHTML=(S.tab==='hist'?'<div class="row"><button data-a="clh">Clear watch history</button></div>':'')+(cs.length>1&&S.tab==='home'?`<div class="chips"><button data-a="ch" data-k="" class="${S.ch?'':'on'}">All</button>${cs.map(c=>`<button data-a="ch" data-k="${esc(c)}" class="${S.ch===c?'on':''}">${esc(c)}</button>`).join('')}</div>`:'')+`<div class="grid" id="g">${a.slice(0,P).map(card).join('')}</div><div id="sent" class="ctr"></div>`;
+ m.innerHTML=(S.tab==='hist'?'<div class="row"><button data-a="clh">Clear watch history</button></div>':'')+(cs.length>1&&S.tab==='home'?`<div class="chips"><button data-a="shuf">🔀 Shuffle</button><button data-a="ch" data-k="" class="${S.ch?'':'on'}">All</button>${cs.map(c=>`<button data-a="ch" data-k="${esc(c)}" class="${S.ch===c?'on':''}">${esc(c)}</button>`).join('')}</div>`:'')+`<div class="grid" id="g">${a.slice(0,P).map(card).join('')}</div><div id="sent" class="ctr"></div>`;
  const s=$('#sent');if(P>=a.length)return s.remove();
  io=new IntersectionObserver(e=>{if(e[0].isIntersecting){$('#g').insertAdjacentHTML('beforeend',a.slice(P,P+12).map(card).join(''));P+=12;if(P>=a.length){s.remove();io.disconnect()}}},{rootMargin:'600px'});io.observe(s)}
+const rk={},R=k=>rk[k]??(rk[k]=Math.random());
+function mix(){const g={},o=[];V.forEach(v=>(g[v.creator||'?']=g[v.creator||'?']||[]).push(v));
+ Object.values(g).forEach(l=>{l.sort((x,y)=>R(x.id)-R(y.id));l.forEach((v,i)=>o.push([i+R('j'+v.id),v]))});
+ return o.sort((x,y)=>x[0]-y[0]).map(x=>x[1])}
 function route(){const m=location.hash.match(/^#v=([\w-]{11})$/);W=m?m[1]:null;if(W)addHist(W);render();scrollTo(0,0)}
 function tog(k,id){const a=S[k],i=a.indexOf(id);i<0?a.push(id):a.splice(i,1);persist();document.querySelectorAll(`[data-a="${k==='liked'?'like':'later'}"][data-id="${id}"]`).forEach(b=>b.classList.toggle('on',i<0))}
 async function share(id){const v=M[id]||{title:'YouTube video'},u=location.href.split('#')[0]+'#v='+id;try{if(navigator.share)await navigator.share({title:v.title,url:u});else{await navigator.clipboard.writeText(u);toast('Link copied')}}catch(e){}}
@@ -105,6 +109,7 @@ document.addEventListener('click',async e=>{const b=e.target.closest('[data-a]')
  else if(a==='back'){if(navd)history.back();else{history.replaceState(null,'',location.pathname+location.search);W=null;render()}}
  else if(a==='like')tog('liked',id);else if(a==='later')tog('later',id);else if(a==='share')share(id);
  else if(a==='ch'){S.ch=b.dataset.k;P=12;render()}
+ else if(a==='shuf'){for(const k in rk)delete rk[k];P=12;render()}
  else if(a==='play'){if(!b.querySelector('iframe')){b.insertAdjacentHTML('beforeend',frame(id,true));const p=b.querySelector('.pb');if(p)p.style.display='none'}}
  else if(a==='cm'){const i=$('#ci'),t=i.value.trim();if(!t)return;(S.cm[id]=S.cm[id]||[]).push({t:t.slice(0,300),d:new Date().toISOString().slice(0,10)});persist();wbody(wv())}
  else if(a==='dc'){S.cm[id].splice(+b.dataset.i,1);persist();wbody(wv())}
