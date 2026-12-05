@@ -47,3 +47,8 @@ Upload the new files to the repo root (Add file → Upload files; the same names
 - One tap on a video opens it playing. (If Chrome blocks it, or you open a shared link directly, tap ▶ once.)
 - The player stays pinned at the top while you scroll comments and "Up next"; tap a video in Up next to play it.
 - History tab (stored only on this device) with a Clear button.
+
+## Version 3: YouTube-style Home
+- Bottom bar (Home, Liked, Later, History), full-width cards with channel letter, views, "x days ago", duration badge and a ⋮ menu (Like, Watch later, Comments, Share).
+- Views and durations are fetched automatically with your API key (about 1 unit per 50 videos). Export videos.json afterwards so everyone gets them.
+- A "Shorts" shelf appears on Home when at least 3 videos are 60 seconds or shorter.
